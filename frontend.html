@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MVR-MD Simulation</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        * {
+            box-sizing: border-box;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        }
+        body {
+            margin: 0;
+            padding: 20px;
+            background: #1a1a2e;
+            color: #eee;
+            min-height: 100vh;
+        }
+        h1 {
+            text-align: center;
+            color: #4fc3f7;
+            margin-bottom: 30px;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            display: grid;
+            grid-template-columns: 350px 1fr;
+            gap: 30px;
+        }
+        .controls {
+            background: #16213e;
+            padding: 25px;
+            border-radius: 12px;
+            height: fit-content;
+        }
+        .control-group {
+            margin-bottom: 20px;
+        }
+        .control-group label {
+            display: block;
+            margin-bottom: 8px;
+            color: #81d4fa;
+            font-size: 14px;
+        }
+        .control-group .value {
+            float: right;
+            color: #fff;
+            font-weight: bold;
+        }
+        input[type="range"] {
+            width: 100%;
+            height: 6px;
+            border-radius: 3px;
+            background: #0f3460;
+            outline: none;
+            -webkit-appearance: none;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            background: #4fc3f7;
+            cursor: pointer;
+        }
+        .results {
+            background: #16213e;
+            padding: 25px;
+            border-radius: 12px;
+        }
+        .chart-container {
+            position: relative;
+            height: 400px;
+            margin-bottom: 20px;
+        }
+        .summary {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 15px;
+            margin-top: 20px;
+        }
+        .summary-card {
+            background: #0f3460;
+            padding: 15px;
+            border-radius: 8px;
+            text-align: center;
+        }
+        .summary-card .label {
+            font-size: 12px;
+            color: #81d4fa;
+            margin-bottom: 5px;
+        }
+        .summary-card .value {
+            font-size: 24px;
+            font-weight: bold;
+            color: #4fc3f7;
+        }
+        .summary-card .unit {
+            font-size: 12px;
+            color: #888;
+        }
+        .verdict {
+            margin-top: 20px;
+            padding: 15px;
+            border-radius: 8px;
+            text-align: center;
+            font-size: 18px;
+        }
+        .verdict.good {
+            background: rgba(76, 175, 80, 0.2);
+            border: 1px solid #4caf50;
+            color: #81c784;
+        }
+        .verdict.bad {
+            background: rgba(244, 67, 54, 0.2);
+            border: 1px solid #f44336;
+            color: #e57373;
+        }
+        .section-title {
+            color: #4fc3f7;
+            margin: 20px 0 15px 0;
+            padding-bottom: 5px;
+            border-bottom: 1px solid #0f3460;
+        }
+        @media (max-width: 900px) {
+            .container {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+    <h1>MVR-MD Membrandestillation</h1>
+
+    <div class="container">
+        <div class="controls">
+            <h3 class="section-title">Prozessparameter</h3>
+
+            <div class="control-group">
+                <label>Verdampfungstemperatur <span class="value" id="val_T_evap">80</span> °C</label>
+                <input type="range" id="T_evap" min="60" max="95" value="80" step="1">
+            </div>
+
+            <div class="control-group">
+                <label>Kompressor Δp <span class="value" id="val_delta_p">10</span> mbar</label>
+                <input type="range" id="delta_p" min="2" max="50" value="10" step="1">
+            </div>
+
+            <div class="control-group">
+                <label>Recovery-Rate <span class="value" id="val_recovery">50</span> %</label>
+                <input type="range" id="recovery" min="30" max="70" value="50" step="5">
+            </div>
+
+            <h3 class="section-title">Wirkungsgrade</h3>
+
+            <div class="control-group">
+                <label>Wärmetauscher η<sub>HX</sub> <span class="value" id="val_eta_HX">90</span> %</label>
+                <input type="range" id="eta_HX" min="70" max="98" value="90" step="1">
+            </div>
+
+            <div class="control-group">
+                <label>Kompressor η<sub>is</sub> <span class="value" id="val_eta_comp">75</span> %</label>
+                <input type="range" id="eta_comp" min="50" max="90" value="75" step="1">
+            </div>
+
+            <h3 class="section-title">Wirtschaftlichkeit</h3>
+
+            <div class="control-group">
+                <label>Strompreis <span class="value" id="val_elec_price">0.10</span> $/kWh</label>
+                <input type="range" id="elec_price" min="0.02" max="0.30" value="0.10" step="0.01">
+            </div>
+
+            <div class="control-group">
+                <label>Wärmepreis <span class="value" id="val_heat_price">0.03</span> $/kWh</label>
+                <input type="range" id="heat_price" min="0" max="0.10" value="0.03" step="0.005">
+            </div>
+        </div>
+
+        <div class="results">
+            <div class="chart-container">
+                <canvas id="chart"></canvas>
+            </div>
+
+            <div class="summary">
+                <div class="summary-card">
+                    <div class="label">Elektrisch</div>
+                    <div class="value" id="sec_el">-</div>
+                    <div class="unit">kWh/m³</div>
+                </div>
+                <div class="summary-card">
+                    <div class="label">Thermisch</div>
+                    <div class="value" id="sec_th">-</div>
+                    <div class="unit">kWh/m³</div>
+                </div>
+                <div class="summary-card">
+                    <div class="label">LCOW</div>
+                    <div class="value" id="lcow">-</div>
+                    <div class="unit">$/m³</div>
+                </div>
+            </div>
+
+            <div class="verdict" id="verdict"></div>
+        </div>
+    </div>
+
+    <script>
+        // Thermodynamic properties (simplified)
+        function p_sat(T_celsius) {
+            // Antoine equation for water
+            const A = 8.07131, B = 1730.63, C = 233.426;
+            const p_mmHg = Math.pow(10, A - B / (C + T_celsius));
+            return p_mmHg * 133.322; // Pa
+        }
+
+        function T_sat(p_pascal) {
+            const A = 8.07131, B = 1730.63, C = 233.426;
+            const p_mmHg = p_pascal / 133.322;
+            return B / (A - Math.log10(p_mmHg)) - C;
+        }
+
+        function h_fg(T_celsius) {
+            // Watson correlation
+            const T_c = 647.1;
+            const T_kelvin = T_celsius + 273.15;
+            const h_fg_ref = 2256e3;
+            const T_ref = 373.15;
+            const n = 0.38;
+            return h_fg_ref * Math.pow((T_c - T_kelvin) / (T_c - T_ref), n);
+        }
+
+        function h_vapor_sat(T_celsius) {
+            const cp = 4186;
+            return cp * T_celsius + h_fg(T_celsius);
+        }
+
+        function s_vapor_sat(T_celsius) {
+            const T_kelvin = T_celsius + 273.15;
+            const cp = 4186;
+            const T_ref = 273.15;
+            const s_fg = h_fg(T_celsius) / T_kelvin;
+            const s_f = cp * Math.log(T_kelvin / T_ref);
+            return s_f + s_fg;
+        }
+
+        function h_vapor_ps(p_pascal, s_j_kgK) {
+            const T_sat_celsius = T_sat(p_pascal);
+            const T_sat_kelvin = T_sat_celsius + 273.15;
+            const h_sat = h_vapor_sat(T_sat_celsius);
+            const s_sat = s_vapor_sat(T_sat_celsius);
+            const cp_vapor = 2000;
+            const delta_s = s_j_kgK - s_sat;
+            if (delta_s > 0) {
+                const T_ratio = Math.exp(delta_s / cp_vapor);
+                const T_kelvin = T_sat_kelvin * T_ratio;
+                return h_sat + cp_vapor * (T_kelvin - T_sat_kelvin);
+            }
+            return h_sat;
+        }
+
+        // MVR-MD Process simulation
+        function simulate(params) {
+            const { T_evap, delta_p_mbar, recovery, eta_HX, eta_comp } = params;
+            const delta_p = delta_p_mbar * 100; // Pa
+
+            const p_evap = p_sat(T_evap);
+            const p_cond = p_evap + delta_p;
+            const T_cond = T_sat(p_cond);
+
+            const feed_flow = 1.0; // kg/s
+            const feed_temp = 25;
+            const feed_salinity = 35;
+
+            const m_permeate = feed_flow * recovery;
+            const cp_feed = 4186 * (1 - 0.0005 * feed_salinity);
+
+            // Heat exchanger iteration
+            let T_feed_preheated = T_evap - 5;
+            for (let i = 0; i < 10; i++) {
+                const T_hot_avg = (T_cond + T_evap) / 2;
+                const Q_max = feed_flow * cp_feed * (T_hot_avg - feed_temp);
+                const Q_recovered = eta_HX * Q_max;
+                T_feed_preheated = feed_temp + Q_recovered / (feed_flow * cp_feed);
+            }
+
+            // Compressor work
+            const h_in = h_vapor_sat(T_evap);
+            const s_in = s_vapor_sat(T_evap);
+            const h_out_is = h_vapor_ps(p_cond, s_in);
+            const h_out_actual = h_in + (h_out_is - h_in) / eta_comp;
+            const W_comp = m_permeate * (h_out_actual - h_in);
+
+            // External heat
+            const Q_external = feed_flow * cp_feed * (T_evap - T_feed_preheated);
+
+            // SEC calculations
+            const rho = 1000 - 0.3 * (25 - 20);
+            const V_permeate = m_permeate / rho; // m³/s
+
+            const SEC_electric = (W_comp / 1000) / (V_permeate * 3600);
+            const SEC_thermal = (Q_external / 1000) / (V_permeate * 3600);
+
+            return {
+                SEC_electric,
+                SEC_thermal,
+                T_cond,
+                p_evap: p_evap / 100, // mbar
+                p_cond: p_cond / 100,
+                W_comp: W_comp / 1000, // kW
+            };
+        }
+
+        // LCOW calculation
+        function calculateLCOW(SEC_el, SEC_th, elec_price, heat_price, capex_per_m3d = 1100, opex = 0.60) {
+            const capacity_factor = 0.9;
+            const lifetime = 20;
+            const discount_rate = 0.08;
+
+            const crf = (discount_rate * Math.pow(1 + discount_rate, lifetime)) /
+                       (Math.pow(1 + discount_rate, lifetime) - 1);
+            const annual_prod = 365 * capacity_factor;
+            const capex_per_m3 = (capex_per_m3d * crf) / annual_prod;
+
+            const energy_cost = SEC_el * elec_price + SEC_th * heat_price;
+            return capex_per_m3 + opex + energy_cost;
+        }
+
+        // Reference technologies
+        const refTech = {
+            'RO': { SEC_el: 3.5, SEC_th: 0, capex: 1000, opex: 0.50, color: '#2196f3' },
+            'MED': { SEC_el: 1.5, SEC_th: 40, capex: 1500, opex: 0.80, color: '#ff9800' },
+            'MSF': { SEC_el: 3.5, SEC_th: 80, capex: 1800, opex: 1.00, color: '#9c27b0' },
+            'MVR konv.': { SEC_el: 10, SEC_th: 0, capex: 1200, opex: 0.70, color: '#607d8b' },
+        };
+
+        // Chart setup
+        const ctx = document.getElementById('chart').getContext('2d');
+        const chart = new Chart(ctx, {
+            type: 'bar',
+            data: {
+                labels: ['MVR-MD', 'RO', 'MED', 'MSF', 'MVR konv.'],
+                datasets: [
+                    {
+                        label: 'Elektrisch',
+                        data: [0, 3.5, 1.5, 3.5, 10],
+                        backgroundColor: '#4fc3f7',
+                    },
+                    {
+                        label: 'Thermisch',
+                        data: [0, 0, 40, 80, 0],
+                        backgroundColor: '#ff7043',
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: {
+                        labels: { color: '#eee' }
+                    },
+                    title: {
+                        display: true,
+                        text: 'Spezifischer Energieverbrauch (SEC)',
+                        color: '#eee',
+                        font: { size: 16 }
+                    }
+                },
+                scales: {
+                    x: {
+                        stacked: true,
+                        ticks: { color: '#aaa' },
+                        grid: { color: '#333' }
+                    },
+                    y: {
+                        stacked: true,
+                        title: {
+                            display: true,
+                            text: 'kWh/m³',
+                            color: '#aaa'
+                        },
+                        ticks: { color: '#aaa' },
+                        grid: { color: '#333' }
+                    }
+                }
+            }
+        });
+
+        // Update function
+        function update() {
+            const params = {
+                T_evap: parseFloat(document.getElementById('T_evap').value),
+                delta_p_mbar: parseFloat(document.getElementById('delta_p').value),
+                recovery: parseFloat(document.getElementById('recovery').value) / 100,
+                eta_HX: parseFloat(document.getElementById('eta_HX').value) / 100,
+                eta_comp: parseFloat(document.getElementById('eta_comp').value) / 100,
+            };
+
+            const elec_price = parseFloat(document.getElementById('elec_price').value);
+            const heat_price = parseFloat(document.getElementById('heat_price').value);
+
+            // Update display values
+            document.getElementById('val_T_evap').textContent = params.T_evap;
+            document.getElementById('val_delta_p').textContent = params.delta_p_mbar;
+            document.getElementById('val_recovery').textContent = Math.round(params.recovery * 100);
+            document.getElementById('val_eta_HX').textContent = Math.round(params.eta_HX * 100);
+            document.getElementById('val_eta_comp').textContent = Math.round(params.eta_comp * 100);
+            document.getElementById('val_elec_price').textContent = elec_price.toFixed(2);
+            document.getElementById('val_heat_price').textContent = heat_price.toFixed(3);
+
+            // Run simulation
+            const results = simulate(params);
+
+            // Calculate LCOWs
+            const lcow_mvr_md = calculateLCOW(results.SEC_electric, results.SEC_thermal, elec_price, heat_price);
+            const lcow_ro = calculateLCOW(refTech['RO'].SEC_el, refTech['RO'].SEC_th, elec_price, heat_price,
+                                          refTech['RO'].capex, refTech['RO'].opex);
+
+            // Update chart
+            chart.data.datasets[0].data = [
+                results.SEC_electric,
+                refTech['RO'].SEC_el,
+                refTech['MED'].SEC_el,
+                refTech['MSF'].SEC_el,
+                refTech['MVR konv.'].SEC_el
+            ];
+            chart.data.datasets[1].data = [
+                results.SEC_thermal,
+                refTech['RO'].SEC_th,
+                refTech['MED'].SEC_th,
+                refTech['MSF'].SEC_th,
+                refTech['MVR konv.'].SEC_th
+            ];
+            chart.update();
+
+            // Update summary
+            document.getElementById('sec_el').textContent = results.SEC_electric.toFixed(2);
+            document.getElementById('sec_th').textContent = results.SEC_thermal.toFixed(1);
+            document.getElementById('lcow').textContent = '$' + lcow_mvr_md.toFixed(2);
+
+            // Update verdict
+            const verdict = document.getElementById('verdict');
+            const diff = ((lcow_mvr_md - lcow_ro) / lcow_ro * 100).toFixed(0);
+            if (lcow_mvr_md < lcow_ro) {
+                verdict.className = 'verdict good';
+                verdict.innerHTML = `✓ MVR-MD ist ${Math.abs(diff)}% günstiger als RO ($${lcow_ro.toFixed(2)}/m³)`;
+            } else {
+                verdict.className = 'verdict bad';
+                verdict.innerHTML = `✗ MVR-MD ist ${diff}% teurer als RO ($${lcow_ro.toFixed(2)}/m³)`;
+            }
+        }
+
+        // Event listeners
+        document.querySelectorAll('input[type="range"]').forEach(input => {
+            input.addEventListener('input', update);
+        });
+
+        // Initial update
+        update();
+    </script>
+</body>
+</html>
